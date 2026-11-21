@@ -1571,35 +1571,17 @@ func main() {
 				case "body":
 					inBody = true
 				case "note":
-					// <note place="inline">：作者 2026-11-02 指正——這是行內的大正／南傳
-					// 對照（例：大正二．九二下），不是腳註，直接留在正文。
-					if attr(t.Attr, "place") == "inline" {
-						e.inlineNote = true
-						e.inlineRefOpen = e.inlineRefOpen[:0]
-						break
-					}
-					// CBETA 的行內註（<note place="inline2">…</note>，例如
-					// 「方等泥洹經<note>竺法護釋法顯</note>：右一經…」）。
-					// 2026-10-30 起轉成真正的腳註：正文寫 <註 n="…"/>，
-					// 內容收集起來，flushNotes() 在段末輸出 <釋 n="…">…</釋>，
-					// 這樣 hover／點擊／釋文都跟其他註一樣（以前是獨立一行的
-					// 純文字「〔註82〕…」，句子會被切斷，也沒有釋文）。
-					e.noteSeq++
-					key := attr(t.Attr, "n")
-					if key == "" {
-						key = fmt.Sprintf("inline%d", e.noteSeq)
-					}
-					short := e.noteShort[key]
-					if short == "" {
-						short = fmt.Sprintf("0.%03d@%d", e.noteSeq, e.vol)
-						e.noteShort[key] = short
-					}
-					e.write(`<註 n="` + short + `"/>`)
-					e.stats["註"]++
-					e.addPending(key, noteZone(short))
-					e.noteKey = key
-					e.noteBuf.Reset()
-					e.noteRefOpen = e.noteRefOpen[:0]
+					// 356（裕文 2026-11-19「為什麼有注文區號是 0 的」＋「直接參考 Accelon2017
+					// 的注文位置」）：正文裡的 <note>（含 place="inline" 的大正／南傳對照、
+					// 以及 place="inline2"/無 place 的行內括注，例「（記者附識）」「（世親）」、
+					// 「竺法護釋法顯」）一律留作內文括注——照 2017：這些不是編號腳註。
+					// 真正的編號腳註來自 <anchor>（見 case "anchor"）＋ back-div 的
+					// type="yinshun-notes"，由 note-numbers.tsv（本輪改以 2017 為基準重建）配紙本
+					// 「區.註」；如此就再不會冒出「區 0」。
+					e.inlineNote = true
+					e.inlineRefOpen = e.inlineRefOpen[:0]
+					break
+
 				case "ref":
 					// 行內對照（place="inline"）裡的 <ref>：直接寫 <聯>
 					if e.inlineNote {
