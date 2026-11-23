@@ -36,7 +36,20 @@ def repl(m):
     return m.group(0)  # 不換
 
 new = ref_re.sub(repl, t)
-print('switched=%d  ambiguous(多圖頁,未換)=%d  missing(無SVG,未換)=%d' % (stats['switched'], stats['ambiguous'], stats['missing']))
+
+# svg/*.gif → svg/*.svg（同目錄同名有向量檔就換；沒有列入 missing）
+gif_re = re.compile(r'(<圖[^>]*?\bn\s*=\s*")(svg/Y\d+/[^"]+?)\.gif(")')
+def repl_gif(m):
+    pre, base, post = m.group(1), m.group(2), m.group(3)
+    if os.path.exists(os.path.join(IMG, (base + '.svg').replace('/', os.sep))):
+        stats['gif_switched'] += 1
+        return pre + base + '.svg' + post
+    stats['gif_missing'] += 1; missing.append(base + '.gif')
+    return m.group(0)
+new = gif_re.sub(repl_gif, new)
+
+print('switched=%d  gif_switched=%d  ambiguous(多圖頁,未換)=%d  missing(無SVG,未換)=%d  gif_missing=%d' % (
+    stats['switched'], stats['gif_switched'], stats['ambiguous'], stats['missing'], stats['gif_missing']))
 if ambiguous:
     print('--- ambiguous 例（前 15）---')
     for rel, c in ambiguous[:15]:
