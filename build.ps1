@@ -33,5 +33,10 @@ if ($LASTEXITCODE -ne 0) { throw '術語斷詞修正失敗（tools/terms.ts）' 
 python tools\check-links.py
 if ($LASTEXITCODE -ne 0) { throw '鏈結健檢失敗（tools/check-links.py）：不打包、不寫 deployment。' }
 
+# 全向量版（裕文 372）：把「有唯一對應 SVG」的點陣圖 <圖 n="png|gif/…"> 改指 SVG。
+# 多圖頁（_01/_02…）與缺 SVG 者不動（列 report），避免換錯圖。
+python tools\to-svg.py --write
+if ($LASTEXITCODE -ne 0) { throw '點陣轉向量失敗（tools/to-svg.py）' }
+
 bun run pack.ts        # 打包 ys.adb（含 logo 與正文插圖）
 Write-Host 'ys.adb rebuilt'
