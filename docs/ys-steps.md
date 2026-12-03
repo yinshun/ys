@@ -351,12 +351,12 @@ bun run addj.ts
 放進外層容器 `xrev`（1 個 block）：
 
 ```text
-["XREV1", 20752]
+["XREV1", 23679]
 ["ys","36p0162a",5897587,"taisho","26p625c","原其大本頌有六千…"]
 ```
 
 - 欄位：`[srcDb, srcPage, srcVa, targetDb, targetPage, quote]`，`quote` 是 `聯.q`（沒有就 `""`）。
-- 目前 20,752 筆、JSON 2.15 MiB → bz2 0.53 MiB；檔案 26.5 MiB。
+- 目前 23,679 筆（＝ taisho `<聯>` 數）、JSON 2.27 MiB → bz2 0.55 MiB；檔案 29.8 MiB。
 - 舊的 ys.adb（沒有 `xrev`）照樣可用；沒有這個容器時閱讀器會退回現算（ys 約 1.7 秒）。
 - 驗證：打包後會用最終檔再算一次，`srcVa` 集合必須與寫進去的完全一致，否則自動改出不含 `xrev` 的檔。
 
@@ -365,6 +365,24 @@ bun run addj.ts
 實測語料「頁 65」與 CBETA `0065a` **不是同一頁**（Y22 的 `0065a` 只有 13 行，
 語料同頁有 19 行以上），且語料 70 頁元、CBETA 73 頁元。
 所以只能用「文字對位」，不能把 `(頁,行,字)` 直接當成 `pb`／`lb`。
+
+### 4.7 doc 邊界盖章 `u="文"`（Phase A，2026-12-03）
+
+`tools/stamp-u.ts`（自母區 `build/stamp-u.ts` 搬入，純 `node:fs`/`crypto`）在 `build.ps1` 的
+`check-links.py` 之後、`to-svg.py`／`pack.ts` 之前，**就地**覆寫 `build/ys-linked.txt`（先留
+`ys-linked.pre-u.txt` 對照）。契約（詳 `docs/rag-plan.md` §0）：
+
+- doc 邊界＝既有手工 `u="文"` **全部保留不併**；相鄰 `u="文"` 之間正文 >3,500 字時，在內部
+  `<段>` 補一個 `u="文" a="1"`（`a="1"`＝auto）。**退役 `rag="n"`**（dense 全局號＝書同軌 §2.1 壞味道）。
+- **只新增屬性**：不動 `<聯>`/q/j、不改 `linecount`、不改 VA／行錨（自閉合 `<段/>` → `<段 u="文" a="1"/>`）。
+  `ragText` 抽正文時剔 `<聯>` 等但**保留 `u`**；`連` 不在剔除名單。
+- 產物：`build/ys-u-units.json`（units 依 `h=sha1(乾淨正文)` 內容尋址，給 Phase B 重嵌）、
+  `build/ys-u-ledger.tsv`（line/auto/h/before_ctx/after_ctx 對帳）。
+- **連續目錄節點只切最上層**（作者 2026-12-03）：線性重導 units 時，同一本書內連續「有標題無內文」的手工
+  `u="文"`（章→節→項 的 正釋/懸論/乙 相…）不各自成 doc，只在**最上層那個**切，其餘併入；`auto`(`a="1"`)
+  落在長 prose 中段（已進內文）→ 照常切。實測 units 6,619→**5,481**、≤8 字微 doc 765→12、p10 8→101。
+- 自證：`units=5,481`（手工 5,075＋auto 406）、`含 <> 殘留=0`、線性重導自洽＝units；
+  驗收另以 `abx export` 解回新 adb 複驗正文 `u="文"` 錨點＝6,681（含 auto 406）已在庫內（collapse 只影響 units doc 集、不動正文錨點／adb）。
 
 ---
 
@@ -385,8 +403,8 @@ bun run pack.ts
 - **直接寫部署位置** `D:\accelon3\ys.adb`（先寫 `.new` 再改名，避開檔案被開著時的
   `EUNKNOWN`）。工作區不留 `ys.adb`；跑 `pack.ts` 就會覆寫它（本機測試可以，上傳官網要另外說）。
 
-預期：`dbname ys`、`linecount 328601`、`26.7 MiB`、`xrev` 20,752 筆、`resources 77`（2 張 logo ＋ 75 張圖）、
-`<聯>` 17,916。
+預期：`dbname ys`、`linecount 328,770`、`29.8 MiB`、`xrev` 23,679 筆、`resources 361`（2 張 logo ＋ 359 張圖）、
+`<聯>` 23,679。
 
 ---
 

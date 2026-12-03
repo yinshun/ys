@@ -23,6 +23,16 @@
 
 ## 紀錄
 
+### 2026-12-03
+
+| adb | sha256（前 12） | 大小 | buildTime（UTC） | 工作區 | 說明 |
+|---|---|---|---|---|---|
+| `ys.adb` | `F530461D6BEE` | 31,803,123 | 2026-12-03T14:06:25Z | `ys` | **expand 二擴：併入佛光大辭典異譯族**（作者指定「比丘→苾芻」）。fgdict.adb＋fgdict.legacy.adb 全文嚴格錨挖掘（「W（梵…），又作/又名/音譯/舊譯…LIST」＋詞條頭錨；寬錨版會把「(一)比丘」枚舉誤當族，棄用）→ 2,170 對／509 族（族內 ≥2 詞在 ys 語料出現、頭詞＝語料最高頻成員）→ `dict-expand.json` 併入 `build_aux`。`expand` 3,016→**4,025 頭詞／8,004 surfaces**（比丘↔苾芻、涅槃→入滅、浮屠↔浮圖、如來→多陀阿伽陀…）；`concept` 不變（3,551，lift≥4 related）。仍無主詞條的詞（阿修羅→阿須倫 等）fgdict 裡無該句式，未強挖——要補走人工黑名單。從 Phase A 基底 `BC01FD3D` 乾淨重注；abx 開檔＋`aux-verify` 過。**未對外上架**。 |
+| `ys.adb` | `ECCBA2CC98D0` | 31,776,253 | 2026-12-03T13:46:11Z | `ys` | **concept related 二修：PPMI 加 lift≥4 門檻**（作者實測回報「比丘→阿須/本堅」是噪音）。量測：noise 對 lift=3.07（比丘×阿須 c12=10/期望3.25）、good 對 lift=4.94–27.85（世親×師子覺 16.7、彌勒×龍華寺 17.4、極樂世界×法藏比丘 27.9）→ `build_aux.py` LIFT_MIN=4。結果：比丘 related 歸空（泛用詞本無「相關人名」）、世親/舍利弗/彌勒/極樂世界/釋迦牟尼佛 等好對全保。阿須＝DILA 真人條目（ys 語料為「阿須彌…」前綴誤截；「阿須倫」別稱 DILA 表裡沒有）、本堅＝「根本堅固」被 trie 硬拆——兩者仍在概念集（僅 w=10/7），是否連同 比丘/大乘/歡喜/清淨 等泛義 canon 一起清出概念集，待作者裁。同輪前端修：概念分頁點相關名的搜尋帶「詞內」回退（`subtoken:true`，「釋葦一」這類非索引 token 不再 0 筆）。從 Phase A 基底 `BC01FD3D` 乾淨重注（中途誤把已注容器再疊一份的 `06A0BB3D5148` 已棄、未上架）。**未對外上架**。 |
+| `ys.adb` | `BD3B4406F3EA` | 31,776,452 | 2026-12-03T13:23:48Z | `ys` | **Phase B 資料層：`expand`＋`concept` 容器進 adb**（rag-plan §0-6/§0-7；reader 尚未串接 UI，本 adb 先備料）。① 新增容器 `expand`（3,016 詞條／7,039 surfaces，authority 別名圖∩語料，search 聯集/正名用）與 `concept`（3,551 概念，`items`＋`related` 位置索引 top-8，共現 **PPMI**）。② related 品質修正兩段：`extract_names.py` 套 `authority-ambiguous.tsv`（86 條 §0-6 泛義別稱）→ 泛義丟 100,187（總命中 423,179→322,992）；質心餘弦無辨別力 → 改共現 PPMI（實測 釋迦牟尼佛→淨飯王/悉達/尼連禪河、世親→師子覺/月官、舍利弗→優波底沙/摩訶俱稀羅）。③ 底層重嵌：u 制 5,481 units（GB10 bge-m3 5,490 塊，649s，peak 63W），`vecs.bin` 5.62MB **尚未注入**（待 `meta.ids/va` 補齊＋reader vecs 模組，§5-6）。`add-containers` 逐字節複製既有容器（linecount 328,770／`聯` 23,679 不變，abx 開檔＋`aux-verify` 經 reader 模組驗證）。前版 `BC01FD3D67B7` 備份 `build/ys.adb.bak-BC01FD3D`；**未對外上架**。 |
+| `ys.adb` | `BC01FD3D67B7` | 31,295,398 | 2026-12-03T10:15:18Z | `ys` | **Phase A — stamp-u 併入建庫**（rag-plan §2-A）：`tools/stamp-u.ts`（自母區 `build\stamp-u.ts` 原樣搬入，純 `node:fs`/`crypto`）納入 `build.ps1`，插入點＝`check-links.py` 之後、`to-svg.py`／`pack.ts` 之前，就地對 `build\ys-linked.txt` 注 `u="文"`（doc 邊界命名空間，退役 `rag="n"`）。`stamp-u` 自證 **units=5,481**（手工 5,075＋auto `a="1"` 406；**連續目錄節點只切最上層**——1,138 個「有標題無內文」的嵌套節點（正釋/懸論/乙 相…）已併入頂層 doc，≤8 字微 doc 765→12，p10 8→101）、`含 <> 殘留=0`、線性重導自洽=5,481；`<聯>`/q/j（23,679／9,763／9,214）、`<引>` 49,103、`<术>` 8,951、**linecount 328,770 零變動**（只新增屬性，自閉合 `<段/>` 注成 `<段 u="文" a="1"/>`，VA/行錨不位移）。`abx export` 全量解回本機新 adb 複驗正文 `u="文"` 錨點＝6,681（含 auto 406；檢索 doc 經目錄 collapse＝5,481）、開檔正常；xrev VA 自證過（無回退，23,679 筆）、glossary 4,080、pack 區塊 1,266→**1,267**。本機覆寫 `D:\accelon3\ys.adb`（前版 `b170bf6d6b15`）；**未對外上架**。 |
+| `ys.adb` | `b170bf6d6b15` | 31,280,100 | 2026-12-03T10:06:54Z | `ys` | **上游變更後回歸重建**（母區 accelon26 reader 新增 `<連>`、本區 `xrev.ts` 改吃 `聯`+`連` 雙標籤）：本庫尚無 `<連>`（實測 `<連>`＝0），`build.ps1` 全鏈重建產物與 11/21 `b170bf6d6b15` **逐位元組相同**（大小 31,280,100、SHA256 `B170BF6D6B15…F045CF` 一致，與 11/23 建置 log 數字全合）→ **無回歸**。check-links 過（`<聯>` taisho 23,679／q 9,763／j 9,214）；`xrev` 23,679 筆（＝ taisho 聯數，非舊版 20,752；雙標籤因無 `<連>` 故與前版一致）、pack.ts xrev VA 位移自證過（無「驗證失敗」回退）。本機覆寫 `D:\accelon3\ys.adb`；**未對外上架**。 |
+
 ### 2026-11-21
 
 | adb | sha256（前 12） | 大小 | buildTime（UTC） | 工作區 | 說明 |
