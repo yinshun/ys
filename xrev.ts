@@ -47,15 +47,11 @@ export async function buildXrev(adbPath: string): Promise<XrevResult> {
   try {
     const tags = r.containers.get('tags');
     if (!tags) return { lines: ['["XREV1",0]'], entries: 0, skipped: 0 };
-    const lianIdx = tags.names.indexOf('聯');
     const pageIdx = tags.names.indexOf('頁');
-    if (lianIdx < 0) return { lines: ['["XREV1",0]'], entries: 0, skipped: 0 };
-
     const names = tags.names;
-    const lianVas = await r.decodeBlockList('tags', lianIdx);
-    const av = (await r.attributeValues('聯.i')) as AttrTable | null;
-    if (!av) return { lines: ['["XREV1",0]'], entries: 0, skipped: 0 };
-    const avq = (await r.attributeValues('聯.q')) as AttrTable | null;
+    // 反鏈吃兩種連結標籤：`聯`（大正引用）與 `連`（人名／地名 → authority，作者 2026-12-03）。
+    // 兩者規格同構（i="db?anchor" [+ q 引文]），逐標籤掃 attributes，併進同一張 xrev。
+    const LINK_TAGS = ['聯', '連'] as const;
 
     // 頁 VA → 頁 id
     const pageByVa = new Map<number, string>();
@@ -73,29 +69,36 @@ export async function buildXrev(adbPath: string): Promise<XrevResult> {
     }
     const pageVaSorted = [...pageByVa.keys()].sort((a, b) => a - b);
 
-    // 每個 <聯> instance 的 q（大正原文）
-    const qByInst = new Map<number, string>();
-    if (avq) for (let k = 0; k < avq.values.length; k++) {
-      if (tagOf(avq, k, names) !== '聯') continue;
-      qByInst.set(instOf(avq, k), avq.values[k]);
-    }
-
     const srcDb = r.header.dbname;
     const out: string[] = [];
     let skipped = 0;
-    for (let k = 0; k < av.values.length; k++) {
-      if (tagOf(av, k, names) !== '聯') { skipped++; continue; }
-      const val = av.values[k];
-      const q = val.indexOf('?');
-      if (q <= 0 || q === val.length - 1) { skipped++; continue; }
-      const db = val.slice(0, q);
-      const anchor = val.slice(q + 1);
-      const va = lianVas[instOf(av, k)];
-      if (va == null) { skipped++; continue; }
-      const pi = lastLE(pageVaSorted, va);
-      const srcPage = pi >= 0 ? pageByVa.get(pageVaSorted[pi]) ?? '' : '';
-      const quote = qByInst.get(instOf(av, k)) ?? '';
-      out.push(JSON.stringify([srcDb, srcPage, va, db, anchor, quote]));
+    for (const LINK of LINK_TAGS) {
+      const lianIdx = tags.names.indexOf(LINK);
+      if (lianIdx < 0) continue;
+      const lianVas = await r.decodeBlockList('tags', lianIdx);
+      const av = (await r.attributeValues(`${LINK}.i`)) as AttrTable | null;
+      if (!av) continue;
+      const avq = (await r.attributeValues(`${LINK}.q`)) as AttrTable | null;
+      // 每個 <LINK> instance 的 q（目標庫原文）
+      const qByInst = new Map<number, string>();
+      if (avq) for (let k = 0; k < avq.values.length; k++) {
+        if (tagOf(avq, k, names) !== LINK) continue;
+        qByInst.set(instOf(avq, k), avq.values[k]);
+      }
+      for (let k = 0; k < av.values.length; k++) {
+        if (tagOf(av, k, names) !== LINK) { skipped++; continue; }
+        const val = av.values[k];
+        const q = val.indexOf('?');
+        if (q <= 0 || q === val.length - 1) { skipped++; continue; }
+        const db = val.slice(0, q);
+        const anchor = val.slice(q + 1);
+        const va = lianVas[instOf(av, k)];
+        if (va == null) { skipped++; continue; }
+        const pi = lastLE(pageVaSorted, va);
+        const srcPage = pi >= 0 ? pageByVa.get(pageVaSorted[pi]) ?? '' : '';
+        const quote = qByInst.get(instOf(av, k)) ?? '';
+        out.push(JSON.stringify([srcDb, srcPage, va, db, anchor, quote]));
+      }
     }
     return { lines: [JSON.stringify(['XREV1', out.length]), ...out], entries: out.length, skipped };
   } finally {
