@@ -19,6 +19,15 @@ try:
         if len(_p) >= 2 and _p[0] != 'canonical': AMB.add((_p[0], _p[1]))
 except FileNotFoundError:
     pass
+BL_FILE = '/home/yap/rag13j/concept-blacklist.txt'   # 規則④：canon 級黑名單（2026-12-04 作者第一批評審裁決）
+BL = set()
+try:
+    for _ln in open(BL_FILE, encoding='utf8'):
+        _t = _ln.strip()
+        if _t and not _t.startswith('#'): BL.add(_t)
+except FileNotFoundError:
+    pass
+print('canon 黑名單(④)=', len(BL), flush=True)
 print('ambiguous 黑名單 edges=', len(AMB), flush=True)
 # 建 trie：node = dict char->node, 末节点带 '@'=(canon,type,surface)
 root = {}
@@ -40,6 +49,7 @@ units = json.load(open(UNITS, encoding='utf8'))
 # ── pass 1：掃描收集（含①黑名單閘）──
 scan = []          # (rag, [(surf,canon,typ),…])
 skipped = 0
+bl_hits = 0
 total_hits = 0
 for u in units:
     t = u['text']
@@ -55,7 +65,9 @@ for u in units:
             k += 1
         if last_surf:
             canon, typ, surf = last_surf
-            if (canon, surf) in AMB:
+            if canon in BL:
+                bl_hits += 1                      # 規則④：作者裁決剔除的 canon（泛義/斷詞），整條丟
+            elif (canon, surf) in AMB:
                 skipped += 1
             else:
                 found.append((surf, canon, typ)); total_hits += 1
@@ -107,7 +119,7 @@ for rag, found in scan:
         cs = canon_stat[cn]
         cs['type'] = t_; cs['count'] += 1; cs['surfaces'][s] += 1; cs['docs'].add(rag)
     if keep: by_rag[str(rag)] = keep
-print('总命中=', total_hits, ' 黑名單丟=', skipped, ' 虛詞垃圾丟=', weak_hits,
+print('总命中=', total_hits, ' 黑名單丟=', skipped+bl_hits, ' 虛詞垃圾丟=', weak_hits,
       ' weak canon=', len(weak), ' 不同正名=', len(canon_stat), ' 标注单元=', len(by_rag), '/', len(units), flush=True)
 
 with open('/home/yap/rag13j/names-in-ys.tsv', 'w', encoding='utf8') as f:

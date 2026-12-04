@@ -8,7 +8,7 @@ GB10 執行位置 `/home/yap/rag13j/`（`ssh gb10-spark`；python=`/home/yap/ven
 ```text
 1. 本機：把 build/ys-u-units.json 加 rag=index → scp 成 GB10 ys-u-units.rag.json
 2. GB10：bash run_embed.sh          # 功耗治理跑 embed_cache.py（STOP≥88W/CONT≤68W，實測 peak 63W，5,490 塊 ~11 分鐘）
-3. GB10：python extract_names.py    # DILA trie；三道閘：①ambiguous 黑名單 ②虛詞垃圾 ③2字零尊稱上下文=跨詞誤切
+3. GB10：python extract_names.py    # DILA trie；三道閘：①ambiguous 黑名單 ②虛詞垃圾 ③2字零尊稱上下文=跨詞誤切 ④canon 黑名單 concept-blacklist.txt（作者評審裁決，40 條）
 4. 本機：python tools/rag/expand-fgdict.py <fgdict xmls…> build/ys-linked.txt build/dict-expand.json
          （fgdict 需先 abx export；scp dict-expand.json 到 GB10）
 5. GB10：python build_aux.py        # vecs.bin/meta、expand（DILA+fgdict，雙向登記）、concept（PPMI MINCO≥2＋lift≥4、items.s）
@@ -29,6 +29,7 @@ GB10 執行位置 `/home/yap/rag13j/`（`ssh gb10-spark`；python=`/home/yap/ven
 | ③ 上下文閘 PRE | 只收雙字尊稱（單字「主」會救活「主張離蘊」） | 張離實案 |
 | ③ 上下文閘 POST | 必須含 佛\|菩\|耶\|窟\|院\|寺（否則誤殺觀音/藥師） | 2026-12-04 實案 |
 | expand 雙向 | fam 正反向都要登記（原 for a,c 寫法=重複正向，別名當不了鍵） | 羅雲→羅睺羅 實案 |
+| ④ canon 黑名單 | concept-blacklist.txt（規則③之後的第二批人工裁決通道；只影響 byr/概念集，expand 族無 present 閘不受連坐） | 2026-12-04 第一批回填 |
 | 功耗 | ≤100W；embed 用 run_embed.sh 治理 | 使用者明令 |
 
 ## 尚未版控的輸入（都在 GB10 /home/yap/rag13j/）
