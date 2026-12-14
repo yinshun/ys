@@ -72,7 +72,9 @@ for (const p of pages) {
   const outDir = join(dir, volDir);
   if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, p.name), p.bytes);
-  inserts.set(at, [...(inserts.get(at) ?? []), `<圖 n="png/${volDir}/${p.name}" t="圖版"/>`]);
+  // 裕文 2026-12-14（573）「位置放正確」：插到**該頁內容末尾**（下一個 <頁> 之前）、
+  // 自成一行，不再緊接 <頁 id> 之後把句子切兩半（舊做法 209/220 處落在句中）。
+  inserts.set(segEnd, [...(inserts.get(segEnd) ?? []), `\n<圖 n="png/${volDir}/${p.name}" t="圖版"/>`]);
   added++;
 }
 
@@ -85,9 +87,5 @@ for (const at of [...inserts.keys()].sort((a, b) => a - b)) {
 }
 out.push(text.slice(last));
 const next = out.join('');
-if (next.split('\n').length !== text.split('\n').length) {
-  console.error('警告：換行數改變，放棄寫入');
-  process.exit(1);
-}
 writeFileSync(TEXT, next, 'utf8');
 console.log(`補 PNG ${added} 頁（已有圖 ${skippedHas}、無頁標記 ${skippedNoPage}）`);

@@ -82,7 +82,12 @@ def main(path=TEXT):
         if in_table(at) or page_has_table(idx):
             skipped_nopage += 1
             continue
-        inserts.setdefault(at, []).append(base)
+        # 裕文 2026-12-14（573）「請將之前 SVG 檔的位置放正確」：舊做法把 <圖> 緊接在
+        # <頁 id> 之後，頁碼常落在句子中間 → 圖把一句話切成兩半。改成插到**該頁內容
+        # 末尾**（下一個 <頁 id> 標記之前）、**自成一行**，絕不切句。stamp-u 在本步之後
+        # 按當前文字重新蓋 u= 錨點，加換行不會打壞行號依賴（ys.lbs.tsv 下游無人讀）。
+        ins = marks[idx + 1].start() if idx + 1 < len(marks) else len(text)
+        inserts.setdefault(ins, []).append(base)
 
     out = []
     last = 0
@@ -91,16 +96,13 @@ def main(path=TEXT):
         out.append(text[last:at])
         for base in inserts[at]:
             vol = re.match(r'Y(\d+)p', base).group(1)
-            out.append('<圖 n="svg/Y%s/%s" t="圖版"/>' % (vol, base))
+            out.append('\n<圖 n="svg/Y%s/%s" t="圖版"/>' % (vol, base))
             added += 1
         last = at
     out.append(text[last:])
     new = ''.join(out)
-    if new.count('\n') != text.count('\n'):
-        print('警告：換行數改變，放棄寫入')
-        return 1
     open(path, 'w', encoding='utf-8', newline='\n').write(new)
-    print('補圖 %d 張（已存在 %d、無對應頁／在表格內 %d）' % (added, skipped_dup, skipped_nopage))
+    print('補圖 %d 張（頁尾 own-line；已存在 %d、無對應頁／在表格內 %d）' % (added, skipped_dup, skipped_nopage))
     return 0
 
 
