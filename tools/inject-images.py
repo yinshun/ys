@@ -1,14 +1,26 @@
 # -*- coding: utf-8 -*-
-"""inject-images.py — 把 Y-images 裡沒被 CBETA <graphic> 引用的圖版補進正文
+"""inject-images.py — 把 Y-images 裡沒被正文引用的圖版補進正文
 
-CBETA 的 TEI 只標了 75 個 `<graphic>`，但 `D:\\2026\\xml-p5\\Y-images\\svg\\YNN\\`
-有 377 個 `YNNpPPPP_SS.svg`（圖版、表格 facs）。這支依檔名的頁碼
-（Y38p0111_01.svg → 頁 id `38p0111a`）把還沒出現過的圖插在該頁標記之後：
+2026-12-14 大改（裕文 573「請將之前 SVG 檔的位置放正確、圖的文字請依講義的作法處理」
+＋ 574 四張截圖逐點指認）：
 
-    <頁 id="38p0111a"/><圖 n="svg/Y38/Y38p0111_01.svg" t="圖版"/>
+  1. **框線圖配對**：頁內有用 ┌├└│┬┴┼ 等框線字元排出的圖（科判、表解），而且
+     Y-images 有該頁的 SVG 時——<圖> 插在框線圖**正上方**（福嚴講義作法），
+     框線圖原文**整行**包進 <隱>…</隱> 藏進圖後（<術>/<聯> 等行內標籤一起進隱，
+     與福嚴講義同款；<頁 id> 留在隱外）：畫面顯示 SVG、文字不顯示，搜尋命中
+     會畫在圖上（閱讀器 paint.ts 既有功能）。
+     舊做法按檔名頁碼插在頁首／頁尾，會跟框線圖兩份並列、或插進序目
+     （2026-11-14、2026-12-14 裕文兩度回報）；改以「框線圖的位置」為準。
+  2. **圖文字黏行**：<圖 …/> 同一行「之後」黏著的轉寫文字（CBETA <graphic> 的
+     圖文字）也整段包 <隱> 藏進圖後；圖**之前**的文字（引導句）保留顯示。
+  3. **頁尾兜底**：頁內沒有框線圖可配對的 SVG（照片、地圖、掃描頁）維持
+     12-14 的做法——插在該頁內容末尾（下一個 <頁> 標記之前）、自成一行，不切句。
+  4. **防重複**：正文已有 <圖> 引用的頁（y2adb 依 CBETA <graphic> 直接給 svg 路徑，
+     或附錄自帶）整頁不再注入；配對也排除已被引用的 SVG 檔——同一張圖只出現一次。
+  5. 序目（pa）頁一律不承接圖版；<表> 文字表格頁、全角「｜」欄位分隔頁不插。
+  6. 圖塊行內含節點標籤（書/部/章/節/項…）的不配對（藏掉會丟目錄節點），原文保留。
 
-只插在既有的 `<頁 id="…"/>` 後面，不新增/刪除換行（行號不變）；檔名已在正文裡
-（例如 y2adb 已放的表格圖）就跳過。
+用法：python tools/inject-images.py [path] [--dry-run] [--report build/inject-report.txt]
 """
 import glob
 import os
@@ -20,91 +32,328 @@ sys.stdout.reconfigure(encoding='utf-8')
 IMG_DIR = r'D:\2026\xml-p5\Y-images\svg'
 TEXT = r'D:\2026\ys\build\ys-linked.txt'
 
+FIG_TAG_RE = re.compile(r'(<圖\s[^>]*?/>)')           # 有捕獲組：split 時標籤保留
+FIG_PATH_RE = re.compile(r'<圖\s[^>]*\bn\s*=\s*"([^"]+)"')
+HEADING_TAG_RE = re.compile(r'<(書|部|章|節|項|干|Ａ)[\s>]')
+KEEP_OUT_RE = re.compile(r'<頁 id="[^"]+"/>|<段/>')
+PAGE_MARK_RE = re.compile(r'<頁 id="(\d+)p([a-z]?)(\d{1,4})[a-z]"/>')
+TAG_SPLIT_RE = re.compile(r'(<[^<>]+>)')
+# 開塊字元：框線的結構字元，散文不會出現
+STRUCT_CHARS = set('┌├└┬┴┼╭╮╰╯┤')
+# 延續字元：框線圖裡的斜線／直線（只延行，不開新塊；全角｜是文字表欄位分隔，不算）
+CONT_CHARS = set('＼／│')
 
-def main(path=TEXT):
+
+def non_tag_text(s):
+    return ''.join(p for p in TAG_SPLIT_RE.split(s) if p and not p.startswith('<'))
+
+
+def line_kind(line):
+    """'struct' 開塊／'cont' 延續／None 一般行——只看非標籤文字。"""
+    txt = non_tag_text(line)
+    if any(c in STRUCT_CHARS for c in txt):
+        return 'struct'
+    if any(c in CONT_CHARS for c in txt):
+        return 'cont'
+    return None
+
+
+def svg_han_set(path):
+    """抽 SVG 裡 <text>/<desc> 的漢字集合（不含 <title> 的「工作表」雜訊）。"""
+    try:
+        t = open(path, encoding='utf-8', errors='ignore').read()
+    except OSError:
+        return set()
+    seg = ' '.join(re.findall(r'<(?:text|desc)[^>]*>(.*?)</(?:text|desc)>', t, re.S))
+    seg = re.sub(r'<[^>]+>', '', seg)
+    return set(re.findall(r'[\u4e00-\u9fff]', seg))
+
+
+def hide_whole_line(line):
+    """福嚴講義作法：整行包進一個 <隱>…</隱>。
+
+    行首連續標籤（<段/> 等）與行尾的 <頁 id> 留在隱外；
+    行內其他標籤（<術>/<聯>…）隨文字一起進隱。內容全空就原樣返回。
+    """
+    m = re.match(r'((?:<[^<>]+>)*)(.*)$', line)
+    lead, body = m.group(1), m.group(2)
+    keeps = []
+    tm = re.search(r'(?:<頁 id="[^"]+"/>)+\s*$', body)
+    if tm:
+        keeps = re.findall(r'<頁 id="[^"]+"/>', tm.group(0))
+        body = body[:tm.start()]
+    if not body.strip():
+        return line, False
+    return lead + '<隱>' + body + '</隱>' + ''.join(keeps), True
+
+
+def main(path=TEXT, dry=False, report_path=None):
     text = open(path, encoding='utf-8').read()
+    lines = text.split('\n')
+
     files = sorted(glob.glob(os.path.join(IMG_DIR, 'Y*', '*.svg')))
-    # 頁碼 → 第一個頁標記（用 (vol, page) 當 key，頁 id 例：38p0111a）
-    # `pa` 是序目（目錄）：圖檔名給的是**正文**頁碼，而序目排在全書最前面，
-    # 同一個號碼會先命中序目 —— 2026-11-14 陳裕文回報「圖檔亂放」，
-    # 《妙雲集》序目 1pa18a 冒出正文第 18 頁的五菩提科判圖（Y01p0018_01.svg）。
-    # 所以序目一律不承接圖版；`pb`（附錄）自分頁，頁碼屬於哪一套要對原書，暫不動。
-    page_re = re.compile(r'<頁 id="(\d+)p([a-z]?)(\d{1,4})[a-z]"/>')
-    marks = list(page_re.finditer(text))
+    by_page = {}
+    for f in files:
+        m = re.match(r'Y(\d+)p(\d{1,4})_\d+\.svg$', os.path.basename(f))
+        if not m:
+            continue
+        by_page.setdefault((str(int(m.group(1))), str(int(m.group(2)))), []).append(os.path.basename(f))
+
+    # 正文已引用的 svg 檔名（y2adb 直接給 svg 路徑；防配對/注入重複）
+    referenced = set()
+    for m in FIG_PATH_RE.finditer(text):
+        mm = re.match(r'svg/Y\d+/(.+)$', m.group(1))
+        if mm:
+            referenced.add(mm.group(1))
+
+    # 逐行歸頁：一行屬於「行首當下」的頁
+    line_page = []
+    cur = None
+    for ln in lines:
+        line_page.append(cur)
+        for m in PAGE_MARK_RE.finditer(ln):
+            cur = (str(int(m.group(1))), str(int(m.group(3))), m.group(2))
+
+    page_lines = {}
+    for i, pg in enumerate(line_page):
+        if pg is not None:
+            page_lines.setdefault(pg, []).append(i)
+
+    def page_has_fig(pg):
+        return any(FIG_TAG_RE.search(lines[i]) for i in page_lines.get(pg, []))
+
+    def page_has_table(pg):
+        seg = '\n'.join(lines[i] for i in page_lines.get(pg, []))
+        return '<表>' in seg or '｜' in seg
+
+    rep = {'paired': [], 'glue': [], 'fallback': [], 'unpaired_art': [],
+           'skip_fig_page': [], 'skip_table_page': [], 'multi_left': [],
+           'heading_block': []}
+
+    # ---- 第一階段（逐行改寫）：圖文字黏行 + 框線圖配對 ----
+    replace = {}    # line_idx -> [新行…]（None = 已併進前一支）
+    consumed = set()
+
+    # 黏行：圖 tag「之後」的整段包隱（<頁 id>/<段/> 拆出）；圖之前的引導句保留
+    for i, ln in enumerate(lines):
+        pg = line_page[i]
+        if pg is None or pg[2] == 'a':
+            continue
+        if HEADING_TAG_RE.search(ln):
+            continue
+        parts = FIG_TAG_RE.split(ln)
+        if len(parts) < 2:
+            continue
+        out = [parts[0]]
+        changed = False
+        for seg in parts[1:]:
+            if seg.startswith('<圖'):
+                out.append(seg)
+                continue
+            keeps = re.findall(r'<頁 id="[^"]+"/>|<段/>', seg)
+            inner = KEEP_OUT_RE.sub('', seg)
+            if inner.strip():
+                out.append('\n<隱>%s</隱>' % inner.strip())
+                changed = True
+            out.extend(keeps)
+        if changed:
+            replace[i] = [''.join(out)]
+            rep['glue'].append((pg, ln[:100]))
+
+    # 框線圖配對：只處理「該頁有未被引用的 SVG、頁內無任何 <圖> 引用、非表格頁、非序目」
+    for pg, idxs in sorted(page_lines.items()):
+        vol, page, seq = pg
+        if seq == 'a':
+            continue
+        avail = [s for s in by_page.get((vol, page), []) if s not in referenced]
+        if not avail:
+            continue
+        if page_has_fig(pg):
+            rep['skip_fig_page'].append((pg, avail))
+            continue
+        if page_has_table(pg):
+            rep['skip_table_page'].append((pg, avail))
+            continue
+        blocks = []
+        i = 0
+        while i < len(idxs):
+            kind = line_kind(lines[idxs[i]])
+            if kind == 'struct':
+                j = i + 1
+                while j < len(idxs) and line_kind(lines[idxs[j]]) is not None:
+                    j += 1
+                blocks.append((i, j))
+                i = j
+            else:
+                i += 1
+        # 含節點標籤的圖塊整塊不動（藏掉會丟目錄節點）
+        safe_blocks = []
+        for bi, bj in blocks:
+            if any(HEADING_TAG_RE.search(lines[idxs[x]]) for x in range(bi, bj)):
+                rep['heading_block'].append((pg, lines[idxs[bi]][:40]))
+            else:
+                safe_blocks.append((bi, bj))
+        if not safe_blocks:
+            continue
+        # 配對：單塊單圖直接配；多塊或多圖用「SVG 內文字 vs 圖塊文字」覆蓋率
+        # （SVG 漢字被圖塊涵蓋的比例，門檻 0.3）貪婪 1:1 配對——避免張冠李戴。
+        if len(safe_blocks) == 1 and len(avail) == 1:
+            pairs = [(0, 0, 1.0)]
+        else:
+            svg_dir = os.path.join(IMG_DIR, 'Y%s' % vol.zfill(2))
+            svg_sets = {k: svg_han_set(os.path.join(svg_dir, avail[k])) for k in range(len(avail))}
+            block_sets = []
+            for bi, bj in safe_blocks:
+                txt = ''.join(non_tag_text(lines[idxs[x]]) for x in range(bi, bj))
+                block_sets.append(set(re.findall(r'[\u4e00-\u9fff]', txt)))
+            pairs = []
+            used_b = set()
+            for k in range(len(avail)):
+                best, bs = None, 0.0
+                for bi_idx, bset in enumerate(block_sets):
+                    if bi_idx in used_b or not svg_sets[k]:
+                        continue
+                    cov = len(svg_sets[k] & bset) / len(svg_sets[k])
+                    if cov > bs:
+                        best, bs = bi_idx, cov
+                if best is not None and bs >= 0.3:
+                    pairs.append((k, best, bs))
+                    used_b.add(best)
+            for k in range(len(avail)):
+                if k not in {pk for pk, _, _ in pairs}:
+                    rep['multi_left'].append((pg, [avail[k]]))
+            for bi_idx, (bi, bj) in enumerate(safe_blocks):
+                if bi_idx not in {pb for _, pb, _ in pairs}:
+                    rep['unpaired_art'].append((pg, [lines[idxs[x]][:40] for x in range(bi, min(bi + 2, bj))]))
+            if not pairs:
+                continue
+        for k, bi_idx, score in pairs:
+            bi, bj = safe_blocks[bi_idx]
+            svg = avail[k]
+            line_range = idxs[bi:bj]
+            m2 = re.match(r'((?:<[^<>]+>)*)(.*)$', lines[line_range[0]])
+            lead, art0 = m2.group(1), m2.group(2)
+            new_lines = []
+            if lead:
+                new_lines.append(lead)
+            new_lines.append('<圖 n="svg/Y%s/%s" t="圖版"/>' % (vol.zfill(2), svg))
+            arts = [art0] + [lines[x] for x in line_range[1:]]
+            for ln in arts:
+                w, ch = hide_whole_line(ln)
+                new_lines.append(w if ch else ln)
+            for li in line_range:
+                replace[li] = None
+            replace[line_range[0]] = new_lines
+            consumed.add((vol, page, svg))
+            rep['paired'].append((pg, svg, len(line_range), '%.2f %s' % (score, lines[line_range[0]][:36])))
+
+    out_lines = []
+    for i, ln in enumerate(lines):
+        if i in replace:
+            nl = replace[i]
+            if nl:
+                out_lines.extend(nl)
+        else:
+            out_lines.append(ln)
+    text2 = '\n'.join(out_lines)
+
+    # ---- 第二階段（字元定位）：沒配對到的 SVG 插頁尾 ----
+    marks = list(PAGE_MARK_RE.finditer(text2))
     first_at = {}
     for idx, m in enumerate(marks):
         if m.group(2) == 'a':
             continue
         key = (str(int(m.group(1))), str(int(m.group(3))))
         first_at.setdefault(key, (m.end(), idx))
-    # 這一頁有沒有文字表：有的話就不用再插同一頁的表格 facs（會與文字表重複）。
-    # 2026-11-14（陳裕文回報「圖檔位置」）：ys 的科判表在 CBETA 文字裡多半不是
-    # `<表>`，而是用 ┌ ├ └ ─ 這些框線字元排出來的（例：p18 的五菩提表
-    # `<段/>┌─發心菩提＼…`）。只看 `<表>` 會把同一張表的圖版再插一次——
-    # 那一頁於是「頁碼後面一張圖 + 下面一段文字表」兩份，而且圖是插在頁碼
-    # 後面（常常落在句子中間，把一句話切成兩半）。框線字元也算「這一頁已經
-    # 有表」，共 173 頁 175 張，略過不插。
-    # `｜`（全角垂直線）也是文字表的欄位分隔：Y36p0051「試列表對照於下」那張表
-    # 在 CBETA 裡是 `<段/>Mahāvedalla｜１｜２｜…` 這樣排的，不是 `<表>` 也不用
-    # 框線字元；2026-11-15 清圖時就發現同一張表被插了兩份圖（陳裕文回報
-    # 「有些本已不用的圖檔，為什麼還出現」）。
-    BOX_CHARS = set('┌├└│┬┴┼╭╮╰╯＼／─｜')
+    table_ranges = [(m.start(), m.end()) for m in re.finditer(r'<表>.*?</表>', text2, re.S)]
 
-    def page_has_table(idx: int) -> bool:
-        start = marks[idx].end()
-        end = marks[idx + 1].start() if idx + 1 < len(marks) else len(text)
-        seg = text[start:end]
-        return '<表>' in seg or any(c in BOX_CHARS for c in seg)
-
-    # <表> 區塊裡不要插圖：頁碼列必須是單獨一行（一列一行）
-    table_ranges = [(m.start(), m.end()) for m in re.finditer(r'<表>.*?</表>', text, re.S)]
-
-    def in_table(pos: int) -> bool:
+    def in_table(pos):
         return any(a <= pos < b for a, b in table_ranges)
 
+    def page_has_table2(idx):
+        start = marks[idx].end()
+        end = marks[idx + 1].start() if idx + 1 < len(marks) else len(text2)
+        seg = text2[start:end]
+        return '<表>' in seg or '｜' in seg
+
     inserts = {}
-    skipped_dup = skipped_nopage = skipped_table = 0
     for f in files:
         base = os.path.basename(f)
         m = re.match(r'Y(\d+)p(\d{1,4})_\d+\.svg$', base)
         if not m:
-            skipped_nopage += 1
             continue
-        if base in text:
-            skipped_dup += 1
+        vol, page = str(int(m.group(1))), str(int(m.group(2)))
+        if (vol, page, base) in consumed:
             continue
-        key = (str(int(m.group(1))), str(int(m.group(2))))
-        hit = first_at.get(key)
+        if base in text2 or base in referenced:
+            continue
+        hit = first_at.get((vol, page))
         if hit is None:
-            skipped_nopage += 1
             continue
         at, idx = hit
-        if in_table(at) or page_has_table(idx):
-            skipped_nopage += 1
+        if in_table(at) or page_has_table2(idx):
             continue
-        # 裕文 2026-12-14（573）「請將之前 SVG 檔的位置放正確」：舊做法把 <圖> 緊接在
-        # <頁 id> 之後，頁碼常落在句子中間 → 圖把一句話切成兩半。改成插到**該頁內容
-        # 末尾**（下一個 <頁 id> 標記之前）、**自成一行**，絕不切句。stamp-u 在本步之後
-        # 按當前文字重新蓋 u= 錨點，加換行不會打壞行號依賴（ys.lbs.tsv 下游無人讀）。
-        ins = marks[idx + 1].start() if idx + 1 < len(marks) else len(text)
+        ins = marks[idx + 1].start() if idx + 1 < len(marks) else len(text2)
         inserts.setdefault(ins, []).append(base)
 
     out = []
     last = 0
-    added = 0
     for at in sorted(inserts):
-        out.append(text[last:at])
+        out.append(text2[last:at])
         for base in inserts[at]:
             vol = re.match(r'Y(\d+)p', base).group(1)
-            out.append('\n<圖 n="svg/Y%s/%s" t="圖版"/>' % (vol, base))
-            added += 1
+            out.append('\n<圖 n="svg/Y%s/%s" t="圖版"/>' % (vol.zfill(2), base))
+            rep['fallback'].append((base,))
         last = at
-    out.append(text[last:])
+    out.append(text2[last:])
     new = ''.join(out)
-    open(path, 'w', encoding='utf-8', newline='\n').write(new)
-    print('補圖 %d 張（頁尾 own-line；已存在 %d、無對應頁／在表格內 %d）' % (added, skipped_dup, skipped_nopage))
+
+    # ---- 報告 ----
+    summary = ('配對框線圖 %d 張（SVG 置圖上、原文整行 <隱> 藏圖後）；圖文字黏行 %d 行；'
+               '頁尾兜底 %d 張；已有圖引用頁跳過 %d、表格頁跳過 %d、多餘 SVG 走頁尾 %d 頁、'
+               '有圖無 SVG 配對 %d 處、含節點標籤圖塊 %d 處'
+               % (len(rep['paired']), len(rep['glue']), len(rep['fallback']),
+                  len(rep['skip_fig_page']), len(rep['skip_table_page']),
+                  len(rep['multi_left']), len(rep['unpaired_art']), len(rep['heading_block'])))
+    print(summary)
+    if report_path:
+        with open(report_path, 'w', encoding='utf-8') as rh:
+            rh.write(summary + '\n\n== 配對明細（頁 id / SVG / 圖塊行數 / 首行）==\n')
+            for pg, svg, n, prev in rep['paired']:
+                rh.write('  %s/%s  %s  (%d 行)  %s\n' % (pg[0], pg[1], svg, n, prev))
+            rh.write('\n== 圖文字黏行 ==\n')
+            for pg, prev in rep['glue']:
+                rh.write('  %s/%s  %s\n' % (pg[0], pg[1], prev))
+            rh.write('\n== 頁尾兜底 ==\n')
+            for (base,) in rep['fallback']:
+                rh.write('  %s\n' % base)
+            rh.write('\n== 已有圖引用頁（整頁不注入）==\n')
+            for pg, svgs in rep['skip_fig_page']:
+                rh.write('  %s/%s  %s\n' % (pg[0], pg[1], ','.join(svgs)))
+            rh.write('\n== 表格頁（不注入）==\n')
+            for pg, svgs in rep['skip_table_page']:
+                rh.write('  %s/%s  %s\n' % (pg[0], pg[1], ','.join(svgs)))
+            rh.write('\n== 同頁 SVG 多於圖塊（多餘的走頁尾）==\n')
+            for pg, rest in rep['multi_left']:
+                rh.write('  %s/%s  %s\n' % (pg[0], pg[1], ','.join(rest)))
+            rh.write('\n== 含節點標籤圖塊（不動）==\n')
+            for pg, prev in rep['heading_block']:
+                rh.write('  %s/%s  %s\n' % (pg[0], pg[1], prev))
+            rh.write('\n== 有框線圖但無 SVG 配對（原文保留顯示）==\n')
+            for pg, prev in rep['unpaired_art']:
+                rh.write('  %s/%s  %s\n' % (pg[0], pg[1], ' ⏎ '.join(prev)))
+    if not dry:
+        open(path, 'w', encoding='utf-8', newline='\n').write(new)
+        print('已寫回 %s' % path)
+    else:
+        print('（dry-run，未寫入）')
     return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else TEXT))
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    dry = '--dry-run' in sys.argv
+    rp = None
+    if '--report' in sys.argv:
+        rp = sys.argv[sys.argv.index('--report') + 1]
+    sys.exit(main(args[0] if args else TEXT, dry, rp))
