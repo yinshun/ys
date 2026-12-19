@@ -1647,8 +1647,13 @@ func main() {
 					e.gaijiBuf.Reset()
 				case "mulu":
 					// 目次層級：1＝章、2＝節、3＝項。文字另有 <head>，這裡只記層級。
+					// 2026-12-19 修正（裕文 608 縮排案）：原先 int(n[0]-'0') 只取首位，
+					// level=10/11/12（壬／癸／子）全被讀成 1 → 塌成 <部>，目次鏈與
+					// 畫面層級全亂。改成完整解析十進位。
 					if n := attr(t.Attr, "level"); n != "" {
-						e.muluLevel = int(n[0] - '0')
+						if lv, err := strconv.Atoi(n); err == nil && lv >= 1 && lv <= len(tierNames) {
+							e.muluLevel = lv
+						}
 					}
 					skip = 1
 				case "milestone":

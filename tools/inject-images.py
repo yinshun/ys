@@ -42,6 +42,19 @@ TAG_SPLIT_RE = re.compile(r'(<[^<>]+>)')
 STRUCT_CHARS = set('┌├└┬┴┼╭╮╰╯┤')
 # 延續字元：框線圖裡的斜線／直線（只延行，不開新塊；全角｜是文字表欄位分隔，不算）
 CONT_CHARS = set('＼／│')
+# 圖式行（2026-12-19 裕文 610：勝鬘經講記 3p14a「菩薩乘（因）──大乘／佛乘（果）──一乘」
+# 這種以 ── 連接的兩行式圖，原被當一般文字、SVG 走頁尾兜底，圖與文字版並列出現）。
+# ── 在正文也會出現（776 行），不能整字元開塊；用「（因）／（果）／（中）＋──」收窄，
+# 全庫只命中 3p14a 這一組。
+DASH_FIG_RE = re.compile(r'（因）──|（果）──|（中）──')
+# 黏行例外：這一行的「圖文字」其實是標籤清單＋正文混排（Y11p0131「理事二諦」圖），
+# 整行保持顯示，不藏（藏了會把「古代的二諦論，都」這句正文一起丟掉）。
+GLUE_NEVER = {'Y11p0131_01.svg'}
+# 黏行門檻：SVG 內文字與被藏文字的漢字覆蓋率（2026-12-19 裕文 609/611：
+# 「如『山』圖，我們指右邊的二線…」「。荷澤宗的宗密…」這些是作者正文，
+# SVG 本身沒有文字層（山圖、圓相、照片匾額），不能因為接在 <圖> 後面就整段藏掉；
+# 只有 SVG 真的畫著這些標籤（覆蓋率 ≥0.5）時才依講義作法藏進圖後。）
+GLUE_COVER = 0.5
 
 
 def non_tag_text(s):
@@ -52,6 +65,8 @@ def line_kind(line):
     """'struct' 開塊／'cont' 延續／None 一般行——只看非標籤文字。"""
     txt = non_tag_text(line)
     if any(c in STRUCT_CHARS for c in txt):
+        return 'struct'
+    if DASH_FIG_RE.search(txt):
         return 'struct'
     if any(c in CONT_CHARS for c in txt):
         return 'cont'
@@ -85,6 +100,26 @@ def hide_whole_line(line):
     if not body.strip():
         return line, False
     return lead + '<隱>' + body + '</隱>' + ''.join(keeps), True
+
+
+def glue_should_hide(svg_ref, seg_text):
+    """黏行該不該藏：SVG 有文字層、且被藏文字被 SVG 涵蓋 ≥GLUE_COVER 才藏。
+
+    svg_ref 是 <圖 n="svg/YNN/….svg"> 的 n 值；seg_text 是圖後那段文字。
+    SVG 沒有 <text>/<desc>（山圖、圓相、照片）→ 一律不藏（那是正文）。
+    """
+    m = re.match(r'svg/(Y\d+)/([^/"]+)$', svg_ref or '')
+    if not m:
+        return False
+    if m.group(2) in GLUE_NEVER:
+        return False
+    sh = svg_han_set(os.path.join(IMG_DIR, m.group(1), m.group(2)))
+    if not sh:
+        return False
+    th = set(re.findall(r'[\u4e00-\u9fff]', non_tag_text(seg_text)))
+    if not th:
+        return False
+    return len(sh & th) / len(sh) >= GLUE_COVER
 
 
 def main(path=TEXT, dry=False, report_path=None):
@@ -134,7 +169,9 @@ def main(path=TEXT, dry=False, report_path=None):
     replace = {}    # line_idx -> [新行…]（None = 已併進前一支）
     consumed = set()
 
-    # 黏行：圖 tag「之後」的整段包隱（<頁 id>/<段/> 拆出）；圖之前的引導句保留
+    # 黏行：圖 tag「之後」的整段包隱（<頁 id>/<段/> 拆出）；圖之前的引導句保留。
+    # 2026-12-19 收緊：只有 SVG 內真有這些字（覆蓋率 ≥0.5）才藏——
+    # 否則像「如『山』圖，我們指右邊的二線…」這種正文會被整段藏掉（裕文 609/611）。
     for i, ln in enumerate(lines):
         pg = line_page[i]
         if pg is None or pg[2] == 'a':
@@ -146,13 +183,16 @@ def main(path=TEXT, dry=False, report_path=None):
             continue
         out = [parts[0]]
         changed = False
+        last_svg = None
         for seg in parts[1:]:
             if seg.startswith('<圖'):
                 out.append(seg)
+                fm = FIG_PATH_RE.search(seg)
+                last_svg = fm.group(1) if fm else None
                 continue
             keeps = re.findall(r'<頁 id="[^"]+"/>|<段/>', seg)
             inner = KEEP_OUT_RE.sub('', seg)
-            if inner.strip():
+            if inner.strip() and glue_should_hide(last_svg, seg):
                 out.append('\n<隱>%s</隱>' % inner.strip())
                 changed = True
             out.extend(keeps)
