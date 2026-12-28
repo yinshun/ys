@@ -45,5 +45,36 @@ if ($LASTEXITCODE -ne 0) { throw 'stamp-u 盖章失敗（tools/stamp-u.ts）：�
 python tools\to-svg.py --write
 if ($LASTEXITCODE -ne 0) { throw '點陣轉向量失敗（tools/to-svg.py）' }
 
-bun run pack.ts        # 打包 ys.adb（含 logo 與正文插圖）
+# ── 以下三步 12-26 之前都只在 version-log 裡、不在本腳本（作者重跑 build.ps1 會靜默丟掉）──
+# 12-27 正式寫進來（作者裁「可以動架構」；裕文 649/652 案）。順序照 12-26 的實際配方。
+
+# 科判縮排：依目次鏈給天干標題補 ind="N"（12-19 裕文 608；12-26 實測 987 條）
+python tools\heading-indent.py build\ys-linked.txt
+if ($LASTEXITCODE -ne 0) { throw '科判縮排失敗（tools/heading-indent.py）' }
+
+# 區末注塊照 2017 原書分行（12-26 裕文 636 裁區末後要的一步；12-26 實測切 1,321 條）
+python tools\notes-wrap-2017.py build\ys-linked.txt
+if ($LASTEXITCODE -ne 0) { throw '注塊分行失敗（tools/notes-wrap-2017.py）' }
+
+# 偈頌句停空格（2026-12-27 裕文 649／652）：CBETA 的 <caesura/> 一個不少地還原成四個全形空格。
+# 必須排在 calibrate／addj／terms 之後——那些對照是拿純文字去配的，太早插空格會弄壞 <聯>／q／j。
+python tools\restore-caesura.py build\ys-linked.txt
+if ($LASTEXITCODE -ne 0) { throw '偈頌句停空格失敗（tools/restore-caesura.py）' }
+
+# 品名升為標題（2026-12-27 裕文 656；作者裁「可以啟動 ys 鏈修正」）：
+# 《中觀論頌講記》冊5 那 27 條「<引> ＋ <段/>觀○○品第N</引>」改成 <章 u="文">…</章>，
+# 與同冊懸論章題同款（實測同色 rgb(139,212,125)、同 18px）。同形的 191 條經文短句一律不碰；
+# 只換標籤不刪行 ⇒ <聯>／q／j 的位移不受影響（check-links 複核 23,264／418／9,766／9,217 不變）。
+python tools\pin-as-chapter.py build\ys-linked.txt
+if ($LASTEXITCODE -ne 0) { throw '品名升標題失敗（tools/pin-as-chapter.py）' }
+
+# 《妙雲集》序目縮排（2026-12-27 裕文 647；作者裁「可以做 647，做完就發版」）：
+# 序目「全書的目次如下」那一段照紙本分三層——編（上／中／下 編）頂格不動、
+# 部（一 般若經講記…）加 <縮 n="1"/>、篇（01 金剛般若…）加 <縮 n="2"/>，共 208 行。
+# 段落用「全書的目次如下」（全庫唯一）到下一個 <卷 之間界定；斷言 編3／部24／篇184／其他0 才寫，
+# 冪等（208 行都已有 <縮 時回 0、不寫檔）。
+python tools\mulu-indent.py build\ys-linked.txt
+if ($LASTEXITCODE -ne 0) { throw '序目縮排失敗（tools/mulu-indent.py）' }
+
+bun run pack.ts        # 打包 ys.adb（含 logo 與正文插圖；圖檔先查 images-override\，見 paths.ts）
 Write-Host 'ys.adb rebuilt'

@@ -73,6 +73,9 @@ type emitter struct {
 	// <note place="inline">：只是行內的大正／南傳對照，不是腳註（作者 2026-11-02）
 	inlineNote    bool
 	inlineRefOpen []bool
+	// 夾注小字（作者 2026-12-26）：本條 inline note 是否真的吐了 `<夾>` 開頭——
+	// 在 `<foreign>` 內不吐（避免打斷「（Latin）→`<术 sk>`」轉換），故需記錄以保證閉合對稱。
+	jzOpen bool
 	// 紙本註號對照（冊	n → 冊.書內註），來源 data/note-numbers.tsv（作者 2026-11-02）
 	noteNum map[string]string
 	// 目前的大正頁（pb n，如 "0111a"），<table> 要靠它找 Y-images 的表格圖
@@ -123,8 +126,41 @@ type emitter struct {
 // 梵語放進屬性（閱讀器可選擇行內或 hover 顯示），正文只留漢詞。
 var sktParen = regexp.MustCompile(`[（(]([\p{Latin}][\p{Latin}0-9 .,;:'’\-]*)[）)]`)
 
+// jzOn（作者 2026-12-26 驗回補用）：預設**關**（吐出來的跟現行上線版逐字相同）；
+// 設 YS_JZ=1 才吐 `<夾>`。原因見下方 open/close——校勘夾注常嵌在梵文術語中間
+// （例 `四<note place=inline>聖</note>諦（<foreign>catvāry…</foreign>）`），naive 包夾會
+// 打斷「Chinese+（foreign）→`<术 sk>`」組字，需先把術語組字改成 `<夾>`-aware 才可預設開。
+var jzOn = os.Getenv("YS_JZ") != ""
+
 /** 詞的起點往左退到標點（或開引號）；回 -1 表示不適合包。 */
 const termStops = "。！？；：，、」』）】》〉…—「『（《〈【 \t　>的是與今即而則也都就才只還更最沒及或到至"
+
+// 夾注小字（作者 2026-12-26，方案 1）：校勘字常嵌在梵文術語中間（四<夾>聖</夾>諦）。
+// 組 `<术>` 時把 `<夾>`/`</夾>` 剝掉做邊界與漢字判斷、輸出保留原樣。splitJz 回傳
+// 剝夾後的 plain 字串與 plain→原始 byte 偏移表（idx[len(plain)]==len(s)）。
+var jzTagRe = regexp.MustCompile(`</?夾>`)
+
+func stripJz(s string) string { return jzTagRe.ReplaceAllString(s, "") }
+
+func splitJz(s string) (string, []int) {
+	idx := make([]int, 0, len(s)+1)
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if strings.HasPrefix(s[i:], "<夾>") {
+			i += len("<夾>")
+			continue
+		}
+		if strings.HasPrefix(s[i:], "</夾>") {
+			i += len("</夾>")
+			continue
+		}
+		b.WriteByte(s[i])
+		idx = append(idx, i)
+		i++
+	}
+	idx = append(idx, len(s))
+	return b.String(), idx
+}
 
 func sanskritStart(s string, at int) int {
 	const stops = termStops
@@ -192,6 +228,11 @@ func (e *emitter) endForeign() {
 		return
 	}
 	at := len(s) - len(open)
+	// 夾注小字（方案 1）：主路徑用剝夾後的 plain 做邊界與漢字判斷，輸出用 idx 映射回
+	// 原始切片保留 <夾>。上面幾個分支（書名號跨行／行首／overrides）的 ContainsAny("<>")
+	// 守衛會自動跳過含夾片段、落到主路徑，故無需改動。
+	plain, idx := splitJz(s)
+	atP := len(plain) - len(open)
 	// 書名號的詞被 <lb> 切斷（《往｜世書》（Purāṇa））：開標籤插到上一行。
 	if strings.HasSuffix(s[:at], "》") && !strings.Contains(s[:at], "《") && e.hasPending {
 		k := at - len("》")
@@ -247,65 +288,72 @@ func (e *emitter) endForeign() {
 			return
 		}
 	}
-	start := sanskritStart(s, at)
-	if start < 0 || strings.ContainsAny(s[start:at], "<>") {
+	startP := sanskritStart(plain, atP)
+	if startP < 0 || strings.ContainsAny(plain[startP:atP], "<>") {
 		e.write(esc(text))
 		e.parenKind = 0
 		return
 	}
-	// <lb> 把漢詞切成兩行：當行只找得到行首的一兩個字（start==0），
-	// 回頭看上一行尾端把詞接起來（作者 2026-10-31）。詞數不變，只是位置改變。
-	if start == 0 && e.crossLineTerm(s, at, start, key, text) {
+	// <lb> 把漢詞切成兩行（startP==0）：crossLineTerm 已 <夾>-aware（檢查剝夾、輸出留夾）。
+	if startP == 0 && e.crossLineTerm(s, at, startP, key, text) {
 		return
 	}
-	if hanParenBefore(s, at) || hanParenEndingAt(s, start) {
+	if hanParenBefore(plain, atP) || hanParenEndingAt(plain, startP) {
 		e.write(esc(text))
 		e.parenKind = 0
 		return
 	}
-	seg := s[start:at]
-	head, tail, core := "", "", seg
-	if strings.HasPrefix(seg, "「") && strings.HasSuffix(seg, "」") && len(seg) > len("「」") {
+	// 決策全程用 plain 座標（邊界／漢字纯度／字數），最後用 idx 映射回原始切片輸出，
+	// 讓內嵌的 <夾> 留在 <术> 裡（例 <术 sk="…">四<夾>聖</夾>諦</术>）。
+	termStartP := startP
+	csP, ceP := startP, atP
+	head, tail := "", ""
+	if strings.HasPrefix(plain[csP:ceP], "「") && strings.HasSuffix(plain[csP:ceP], "」") && (ceP-csP) > len("「」") {
 		head, tail = "「", "」"
-		core = seg[len("「") : len(seg)-len("」")]
+		csP += len("「")
+		ceP -= len("」")
 	}
-	if strings.HasSuffix(seg, "》") && len(seg) > len("》") {
+	if strings.HasSuffix(plain[csP:ceP], "》") && (ceP-csP) > len("》") {
 		tail = "》"
-		core = seg[:len(seg)-len("》")]
+		ceP -= len("》")
 	}
-	core = hanSuffix(core)
-	if core == "" || !hanOnlyRe.MatchString(core) {
+	// hanSuffix 取尾段連續漢字（在 plain 上算，避免被 <夾> 的 > 中斷）
+	sub := plain[csP:ceP]
+	csP += len(sub) - len(hanSuffix(sub))
+	coreP := plain[csP:ceP]
+	if coreP == "" || !hanOnlyRe.MatchString(coreP) {
 		e.write(esc(text))
 		e.parenKind = 0
 		return
 	}
-	// 梵語有連字號（複合詞）時，漢詞不可能只有 1 字：往左多吃幾個漢字；
-	// 若左邊被標籤擋住（八支聖<註/>道），寧可整條不包，也不要留錯的單字（2026-10-31）。
-	if len([]rune(core)) == 1 && strings.Contains(text, "-") {
-		rs := []rune(s[:start])
+	// 梵語有連字號（複合詞）時，漢詞不可能只有 1 字：往左多吃幾個漢字（plain 掃、原始補回）
+	if len([]rune(coreP)) == 1 && strings.Contains(text, "-") {
+		rs := []rune(plain[:csP])
 		k := len(rs)
 		for k > 0 && len(rs)-k < 3 && unicode.Is(unicode.Han, rs[k-1]) {
 			k--
 		}
 		if k < len(rs) {
-			core = string(rs[k:]) + core
-			start = len(string(rs[:k]))
+			termStartP = len(string(rs[:k]))
+			csP = termStartP
+			coreP = plain[csP:ceP]
 			head = ""
 		}
-		if len([]rune(core)) == 1 {
+		if len([]rune(coreP)) == 1 {
 			e.write(esc(text))
 			e.parenKind = 0
 			return
 		}
 	}
-	if len([]rune(core)) > 8 {
+	if len([]rune(coreP)) > 8 {
 		e.write(esc(text))
 		e.parenKind = 0
 		return
 	}
+	coreO := s[idx[csP]:idx[ceP]]
 	sk := strings.ReplaceAll(text, `"`, "&quot;")
 	e.line.Reset()
-	e.line.WriteString(s[:start] + head + "<术 " + key + `="` + sk + `">` + core + "</术>" + tail)
+	e.line.WriteString(s[:idx[termStartP]] + head + "<术 " + key + `="` + sk + `">` + coreO + "</术>" + tail)
 	e.dropParen = true
 	e.parenKind = 0
 }
@@ -362,25 +410,30 @@ func (e *emitter) crossLineTerm(s string, at, start int, key, text string) bool 
 		return false
 	}
 	run := trimTermMeta(prev[runStart:])
-	if run == "" || len([]rune(run)) > 6 || strings.ContainsAny(run, "<>") {
+	// 夾注小字（方案 1）：跨行檢查用剝夾後的視圖（runP/candP），輸出仍用原始 run/cand
+	// 保留內嵌 <夾>。無夾時 runP==run，行為完全不變。
+	runP := stripJz(run)
+	if runP == "" || len([]rune(runP)) > 6 || strings.ContainsAny(runP, "<>") {
 		return false
 	}
 	cand := ""
+	candP := ""
 	if at > 0 {
 		if start != 0 {
 			return false
 		}
 		cand = s[:at]
-		if cand == "" || strings.ContainsAny(cand, "<>") {
+		candP = stripJz(cand)
+		if candP == "" || strings.ContainsAny(candP, "<>") {
 			return false
 		}
-		for _, r := range cand {
+		for _, r := range candP {
 			if !isHanRune(r) {
 				return false
 			}
 		}
 	}
-	if len([]rune(run+cand)) > 8 {
+	if len([]rune(runP+candP)) > 8 {
 		return false
 	}
 	sk := strings.ReplaceAll(text, `"`, "&quot;")
@@ -1010,6 +1063,24 @@ func taishoFromTarget(target string) string {
 	return "taisho?" + m[1] + "p" + m[2]
 }
 
+// refFromTarget：依 <ref> 的 type 分流聯結目標（裕文 2026-12-26 #638 指正）。
+// CBETA 的注內 <ref> 有兩種：type="taisho"（真引大正，例「大正八．八六八下」）
+// 與 type="yinshun"（指印順著作集自己的冊頁，例「參閱拙作《空之探究》第三章
+// （一八〇——一八六）」，target="#vol:38;page:p180"、cRef="Y38……"）。
+// 舊行為不分 type 一律寫 taisho?NpXXX，於是 540 條「參閱拙作」的頁碼全被
+// 聯到大正去；改為 type="yinshun" → ys?NpXXX（聯回著作集該冊該頁），
+// 其餘照舊 taisho?。
+func refFromTarget(attrs []xml.Attr) string {
+	i := taishoFromTarget(attr(attrs, "target"))
+	if i == "" {
+		return ""
+	}
+	if attr(attrs, "type") == "yinshun" {
+		return "ys?" + i[len("taisho?"):]
+	}
+	return i
+}
+
 // 注文的空白：CBETA 在標籤之間有換行與縮排，中文不該因此多出空格，
 // 只有兩邊都是 ASCII（英文、數字）時才留一個空格。
 func tidyNote(s string) string {
@@ -1097,7 +1168,7 @@ func parseYinshunNotes(raw []byte) map[string]string {
 				}
 			case "ref":
 				if inNote {
-					i := taishoFromTarget(attr(t.Attr, "target"))
+					i := refFromTarget(t.Attr)
 					if i != "" {
 						cur.WriteString(`<聯 i="` + i + `">`)
 					}
@@ -1584,14 +1655,24 @@ func main() {
 					// 真正的編號腳註來自 <anchor>（見 case "anchor"）＋ back-div 的
 					// type="yinshun-notes"，由 note-numbers.tsv（本輪改以 2017 為基準重建）配紙本
 					// 「區.註」；如此就再不會冒出「區 0」。
+					// 夾注小字（作者 2026-12-26 准「開工補」，厚觀法師 636【二】「跟 2017 一樣、
+					// 一个一下標記、改為小字」）：正文行內括注 `<note place="inline">`（校勘
+					// 「卍」、「下是法」、（世親）等）一律包成 `<夾>…</夾>`，閱讀器 FMT_TAGS 把它
+					// 渲染成小字。只包 CBETA 標的 inline note——正文裸字（例「若本性卍之智」）
+					// 不是 note，不受影響。
 					e.inlineNote = true
 					e.inlineRefOpen = e.inlineRefOpen[:0]
+					e.jzOpen = false
+					if jzOn && !e.inForeign {
+						e.write("<夾>")
+						e.jzOpen = true
+					}
 					break
 
 				case "ref":
 					// 行內對照（place="inline"）裡的 <ref>：直接寫 <聯>
 					if e.inlineNote {
-						i := taishoFromTarget(attr(t.Attr, "target"))
+						i := refFromTarget(t.Attr)
 						if i != "" {
 							e.write(`<聯 i="` + i + `">`)
 						}
@@ -1600,7 +1681,7 @@ func main() {
 					}
 					// 行內註裡的 <ref target="#vol:12;page:p1081a">：收成 <聯>
 					if e.noteKey != "" {
-						i := taishoFromTarget(attr(t.Attr, "target"))
+						i := refFromTarget(t.Attr)
 						if i != "" {
 							e.noteBuf.WriteString(`<聯 i="` + i + `">`)
 						}
@@ -1826,6 +1907,10 @@ func main() {
 					}
 				case "note":
 					if e.inlineNote {
+						if e.jzOpen {
+							e.write("</夾>")
+							e.jzOpen = false
+						}
 						e.inlineNote = false
 						e.inlineRefOpen = e.inlineRefOpen[:0]
 						break

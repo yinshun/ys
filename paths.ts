@@ -22,6 +22,15 @@ export const XML_DIR = env('YS_XML', 'D:/2026/xml-p5/Y');
 /** 正文插圖：`svg/YNN/YNNpNNNN_KK.svg`（資源名就是相對路徑）。 */
 export const IMAGES = env('YS_IMAGES', 'D:/2026/xml-p5/Y-images');
 
+/**
+ * 圖檔覆蓋目錄（2026-12-27，裕文 651）：CBETA 的 `Y-images` 是唯讀 checkout，
+ * 但裕文會自己修圖（例《勝鬘經講記》3p59a 的對列表）。修好的圖放這裡，
+ * **目錄結構與資源名完全相同**（`images-override/svg/Y03/Y03p0058_01.svg`），
+ * `pack.ts` 取圖時先查這裡、有就用它。這樣重建不會被 CBETA 原圖蓋回去，
+ * 也不動那份 checkout。
+ */
+export const IMG_OVERRIDE = env('YS_IMG_OVERRIDE', join(ROOT, 'images-override'));
+
 /** 舊 corpus 的 XML（頁元與引文定位用；不是 CBETA 那份）。 */
 export const CORPUS_XML = env('YS_CORPUS_XML', 'D:/2023/yinshun-corpus/xml');
 

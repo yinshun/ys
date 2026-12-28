@@ -1,3 +1,58 @@
+## 2026-12-28（一），ys.adb，sha 24FFD9672C9B，31,426,233 bytes，lines 332,267——本機已交付 `D:\accelon3`，官網未發
+
+裕文 UID 665（導師著作-中觀論頌講記-2大問題）：
+
+1. **偈頌 `<縮 n="4"/>` 移除**：12-27 `restore-caesura.py` 在 455 行偈頌前加了 `<縮 n="4"/>`（4 格縮排），裕文說沒要求。全部移除，句間全形空格（caesura）保留——與裕文要求「行頁不要空 4 格」一致。diff 驗證：去標籤後正文 7,643,852 字逐字不變、行數 332,267 不變。
+2. **甲乙丙丁縮排（閱讀器端）**：`pin-as-chapter.py`（12-27）把品名升成 `<章 u="文">`，與 甲 同標籤同層級→`stemTierIndex` 給甲=0→0×0.5em=flush-left→品與甲並排看不出層級。修 `render_accelon3.ts` 的 `stemTierPadEm`：所有干支縮排加一格 base（step+1），甲→0.5em、乙→1.0em、丙→1.5em、丁→2.0em。fuyan／法華／taisho 無天干科判走此路徑、一個像素不動。重建 viewer `D:\accelon3\accelon26.html`（smoke 綠、check-cycles 66 不變）。
+3. **驗畫面**：`ys?5p59a` 捲至丁一（`out/shot-665-stem2.png`）——甲乙丙丁四行有明確逐級遞進縮排；偈頌無多餘 4 格。**未 commit、未 push**。
+
+## 2026-12-27（日），ys.adb，sha D0C1142709E9，31,431,654 bytes，lines 332,267——本機已交付 `D:\accelon3`，官網已發（兩站 sha 一致）
+
+- `ys.adb` sha256 `d0c1142709e9`（31,431,654 bytes，buildTime 2026-12-27T14:52:00Z＝北京 2026-12-27 22:52）：**裕文 647——《妙雲集》序目「全書的目次」照紙本縮排**（作者裁「可以做 647，做完就發版」）。新增 `tools/mulu-indent.py`（後置管線，同 `pin-as-chapter`／`restore-caesura` 模式）：以全庫唯一的「全書的目次如下」（L136）到下一個 `<卷`（L366）之間為段，段內分類 編 `^[上中下] 編$`（3 條，頂格不動）／部 `^[一二三…]{1,3} `（24 條，加 `<縮 n="1"/>`）／篇 `^[0-9０-９]{1,3} `（184 條，加 `<縮 n="2"/>`）＝共 208 行；**其他 0 條**（斷言不符就不寫）。只加行首標記、不刪行 ⇒ 行號不動。備份 `build/ys-linked.txt.bak-20261227-2248-mulu`；已登記 `build.ps1`（`pin-as-chapter.py` 之後、`pack.ts` 之前，pwsh 解析通過）；冪等（重跑 208 行都已有 `<縮` ⇒ 回 0、不寫檔）。核對：與備份 diff 只有 208 行、全部是「只加縮排前綴」；去標籤後正文 7,643,852 字逐字相同；`check-links.py` 23,264／418／9,766／9,217 不變；打包 332,267 行。**驗畫面**（`ys?1pa9a` 捲到目次段，`out/shot647-mulu.png`）：「上編／中編」`.paraIndent` 0 格、「一 般若經講記～七 大乘起信論講記」1 格＝16px、「1 金剛般若波羅蜜經講記／2 般若波羅蜜多心經講記」2 格＝32px——與裕文附的紙本掃描三層一致。發版 `publish-adb.ts --files ys.adb` → 兩站遠端 sha256sum 皆 `d0c1142709e9…`；程式未換版（exe `a915b01fda5f…`／2026-12-27 11:10）。**未 commit、未 push**。
+
+## 2026-12-27（日），ys.adb，sha C3343B3338B9，31,429,642 bytes，lines 332,267——本機已交付 `D:\accelon3`，官網已發（兩站 sha 一致）
+
+- `ys.adb` sha256 `c3343b3338b9`（31,429,642 bytes，buildTime 2026-12-27T13:22:00Z＝北京 2026-12-27 21:22）：**裕文 656——《中觀論頌講記》冊5 廿七品品名升為標題**（作者裁「可以啟動 ys 鏈修正」）。走**後置管線**而非全鏈重建：新增 `D:6\ys	ools\pin-as-chapter.py`，把 `<引>` ＋ `<段/>觀○○品第N</引>` 改成 `<章 u="文">觀○○品第N</章>`（與同冊懸論章題同款），原 `<引>` 那行留空行 ⇒ **不刪行、行號不動、對照連結不位移**。範圍鎖死：全檔同形 218 條，只有 27 條含「品第」是品名，其餘 191 條經文短句不碰。斷言「命中＝27、標題唯一」才寫；冪等（重跑命中 0）；已登記 `build.ps1`（restore-caesura 之後、pack.ts 之前，pwsh 解析通過）；備份 `build/ys-linked.txt.bak-20261227-2102-pin`。核對：diff 只有 54 行、去標籤後 7,643,852 字逐字相同、`check-links.py` 23,264／418／9,766／9,217 不變、打包 332,267 行／圖 368 張（覆蓋 1 張）。**驗畫面**：`ys?5p47a` 實測 `data-tag=章`、rgb(139,212,125)、18px、fw600，與章題 `sameAs章=true`（截圖 `fuyan/out/shot656-47a.png`）。發版 `publish-adb.ts --files ys.adb` → 兩站遠端 sha256sum 皆 `c3343b3338b9…`；程式未換版（exe `a915b01fda5f…`／2026-12-27 11:10）。**未 commit、未 push**。
+
+## 2026-12-27（日），ys.adb，sha 9C1974F97FDF，31,420,627 bytes，lines 332,267——本機已交付 `D:\accelon3`，**官網未發**（等作者裁「發布」）
+
+裕文 UID 649／650（偈頌请加 4 個全型空格）、652（「CBETA 的標記刪光光」）、651（換《勝鬘經講記》SVG）：
+
+1. **偈頌句停空格還原（主案）**：CBETA 在每句偈頌中間標 `<caesura/>`；y2adb 沒有這一個 `case`，轉檔時整批失落。新腳本 `tools/restore-caesura.py` 依 CBETA 的 `<l>` 行內容比對 `build/ys-linked.txt`，把每個 `<caesura/>` 還原成**四個全形空格**——實測 **455 行、1,322 處**，逐行 diff 證明「除全形空格外零變動」，重跑冪等（第二次改動 0）。Y 部 44 冊實測 **caesura 全在 `Y05n0005.xml`＝《中觀論頌講記》**，其餘 43 冊為 0 ⇒ 裕文「族繁不及備載、請本書全面檢查」正中這一冊。
+2. **為什麼是後置步驟、不改 y2adb 輸出**：`<聯>`／`q`／`j` 的大正對照是 `calibrate.ts`＋`addj.ts` 在 y2adb **之後**拿純文字去配的，太早插空格會弄壞配對。本步驟排在 `to-svg.py` 之後、`pack.ts` 之前。回歸：`check-links.py` 全綠——taisho 聯 **23,264**、ys 聯 **418**、q **9,766**、j **9,217**，與 12-26 上線版逐項相同；行數 332,267 不變。
+3. **圖檔覆蓋機制（裕文 651）**：CBETA 的 `D:\2026\xml-p5\Y-images` 是唯讀 checkout，裕文自己修的圖不往那裡改。新增 `paths.ts` 的 `IMG_OVERRIDE`（預設 `<repo>\images-override`，env `YS_IMG_OVERRIDE`）＋ `pack.ts` 取圖先查覆蓋目錄（資源名不變，正文 `<圖 n>` 不用改）。本次放進 `images-override\svg\Y03\Y03p0058_01.svg`（裕文 651 附檔，13,659 B／sha `9c03ce65d4ff…`，現行 CBETA 那份 13,436 B／`475d7f4f5775…`）。打包回報「圖 368 張，覆蓋 1 張」✓。
+4. **管線補三步（作者 12-27 裁「可以動架構」）**：`build.ps1` 過去**不含** `heading-indent.py`（12-19 裕文 608，987 條）與 `notes-wrap-2017.py`（12-26 裕文 636 區末版，切 1,321 條）——那兩步只記在 version-log，重跑 `build.ps1` 會靜默丟掉。本輪把 **heading-indent → notes-wrap-2017 → restore-caesura** 依 12-26 實際順序寫進 `build.ps1`（`to-svg.py` 之後、`pack.ts` 之前），`pwsh` 解析通過。
+5. **驗畫面（親眼看過，不是只看資料）**：`out/shot1227-delivered-verse.png`＝交付檔 5p49a「不生亦不滅／不常亦不斷／不一亦不異／不來亦不出」已成四欄、句間四格；`out/shot1227-3p59a.png`＝3p59a 換上新圖、版面與前版一致。
+6. ⚠ **「遮字」查證後不成立（更正本輪早先的判斷）**：裕文 651 說「紅色部份-隱藏在svg之後」，我一度判讀成閱讀器不為行內 `<圖 t="圖版">` 保留垂直空間，還試做「留圖＋收掉重複文字」（拿掉 L9162–9164、L9167–9175 共 12 行）並據截圖以為會蓋到下一節標題「庚二」。`adbprobe --eval-after` 實測 `getBoundingClientRect` 重疊：**兩個版本的 `overlapLines` 都是 1，且那 1 行就是 `<圖>` 自己所在的行**（svg 686×336 落進行框 348px 內）；截圖最下方那顆「庚二」是被 1,000px 視窗下緣切掉，不是被圖蓋住。⇒ **閱讀器不用改**，`ts/src/accelon26` 未動一行。真正剩下的是**同一張表在書裡有兩份**（文字版＋圖版）這個內容取捨問題，已帶量測數據回信請裕文／法師裁一個字；本輪**只換圖、不刪文字**。
+7. **對帳清單**（回應 652「我現在要一本一本的檢查」）：`build/cbeta-vs-ys-2026-12-27.csv`（46 冊＋TOTAL，UTF-8 BOM）。重點：`<space>` 1,306 處全未帶過來（Y13 太虛大師年譜 253／Y40 中國禪宗史 176／Y27 華雨集三 130）；`<note place="inline">` 5,291 與 `<app>` 校勘層 9,750 全未帶（Y37 1,209／2,079 最重）；`<graphic>` 75 vs 我們的 `<圖>` 370（只多不少，無漏圖）。
+8. **（同日晚）整段偈頌往內縮四格**：裕文 654（11:58）附《中觀論頌講記》紙本第 113／139 頁掃描（正文沒打字）＝指「偈頌整段也要退四格」。作者裁「做：整段往內縮 4 格」→ `restore-caesura.py` 加 `--indent`（預設 4），在每行行首第一個標籤後插入**既有**的 `<縮 n="4"/>`（閱讀器 2026-11-15 就有這個無條件縮排標記，行首 `sawText=false` 不會多插換行）⇒ **不必動 accelon26**。實測 455 行全數加上、重跑冪等（第二次改動 0）、`check-links` 全綠、行數 332,267 不變。截圖 `out/shot1227-indent2.png`（5p49a 縮四格＋句間四格）親眼看過。新版 **sha `c5b2afed5bb5`／31,428,946 bytes**，已交付 `D:\accelon3\ys.adb` 並發佈兩站（遠端 sha 複查 ✓、`deploy.ts --check-adb` 13 個 adb 兩站與 manifest 一致 ✓）；上一版備份 `build/ys.adb.bak-9c1974f97fdf-1227.adb`。
+9. ⚠ **開放項（未證實、已如實告知裕文）**：句停用的是**字面全形空格**（`tokenize.ts` 的 `isBlank = c <= 0x20 || 0xf0b..0xf11`，U+3000 不在內 → 會進全文索引），所以「整句連著搜」可能斷在空格處。要收斂得給閱讀器加一個行內空白標記（類似 `<縮/>` 但不插 `<br>`），再讓本腳本輸出那個標記。`adb-notes.json` 裡「搜尋不受影響」那句已刪掉、重新同步清單。
+10. 本輪**未動 `ts/src/accelon26`**（作者雖准修閱讀器，量測證明不需要）、**未 commit、未 push**。備份鏈：源檔 `build/ys-linked.bak-1227-pre-caes.txt`；資料庫 `build/ys.adb.bak-34e6a58bca9a-1227.adb` → `build/ys.adb.bak-9c1974f97fdf-1227.adb` → 現行 `c5b2afed5bb5`。
+
+## 2026-12-26（二），ys.adb，sha 34E6A58BCA9A，31,421,722 bytes，lines 332,267——已上線兩站（作者 17:5x 裁「發布官網」）
+
+裕文 UID 638（15:47）指正「參閱拙作都聯到大正去」，排程線 fn-yap-tool 查證＋修復：
+
+1. **根因**：CBETA 注內 `<ref>` 有四種 type——`taisho`（真引大正）、`yinshun`（指著作集自己的冊頁，例 Y26 注 0005004 `target="#vol:36;page:p365" type="yinshun" cRef="Y36n0034_p0365a01"`）、`taixu`（太虛全集）、`wxzj`（卍續藏）。y2adb 舊行為不分 type 一律 `taishoFromTarget` → 拙作頁碼全被聯到大正。**修法（`cmd/y2adb/main.go` 新 `refFromTarget`）**：type="yinshun" → `ys?NpXXX`，其餘照舊；三處 ref 呼叫點（parseYinshunNotes／正文行內／注內）全改。
+2. **量化**：XML 全 44 冊 yinshun-type ref 共 590 條（418 個不同頁值）；其中會輸出成連結的 **418 條**全部換成 `ys?`（yinshun-notes div 356＋行內等 62），其餘 172 條在 add-notes／zhengwen-notes（本來就不輸出）。taisho? 聯 23,682→23,264、ys? 聯 0→418、聯總數 23,682 不變、q 9,766／j 9,217 不變。
+3. **驗證**：y2adb 輸出逐行 diff（舊 ys-text.txt vs 新）＝334 行變動、全數僅聯結前綴、**非連結文字零變動**；連結序列 pairwise 對齊，418 換 13,498 留。最終 `ys-linked.txt` vs AEEF 源（bak-638base）＝347 行變動（多 13 行是分行切行造成）、非連結文字零變動。check-links 基準更新：taisho 23,264／**ys 418**（新關卡）／q 9,766／j 9,217 全過。
+4. **畫面**：adbprobe 親眼看過 34p166a 注 13.009「一八〇」與 26p13a 注 1.004「三六五／二二四」晶片渲染與真大正引文同款（`out/shot-638-34p166a.png`、`shot-638-26p13a.png`）。跳轉目標 ys?38p180 等頁 id 都在庫內；讀者端同庫 `db?` 解析走 xref.ts 既有路徑（dbname===db 直接用當前 reader）。
+5. 建置鏈＝build.ps1（y2adb→…→terms→**check-links**）＋stamp-u（units 5,479＝手工 5,076＋auto 403）＋to-svg（switched 0／gif 1）＋heading-indent（987 條）＋notes-wrap-2017（切 1,321 條，與 12-26（一）同數）＋pack。行數 332,267 與 AEEF 完全一致。
+6. **上線**：作者裁「發布官網」（17:5x）。`deploy/adb-notes.json` ys.adb 條目更新（滿 64 位 sha＋用語口徑說明）→ `make-adb-manifest.ts`（manifest＋history 重產，ys 30 版）→ `publish-adb.ts --files ys.adb`（29.97 MiB＜31 MiB 分界，未動 --allow-large）→ `deploy.ts --site-only`。本機 `D:\accelon3\ys.adb` 前版備份 `build/ys.adb.bak-AEEF22FCFF64.adb`。
+7. **殘留（同族小案，待作者裁）**：yinshun-notes div 內 taixu 4 條＋wxzj 6 條 ref 仍聯 taisho?（印順注裡引太虛／卍續藏，目前連結目標錯；要修得先驗證 tx.adb／wxzj.adb 的頁 id 對應與讀者端解析）。add-notes 的 taixu 740／yinshun 139 條不輸出連結，不受影響。
+8. **待辦（裕文 639/640/641，發版級）**：注文依原書頁碼放置＋頁碼標示放該頁第一條注；注號錨點也要照原書校（已證實 CBETA 錨點會偏：華雨集（二）注1 CBETA 在 0002a01、原書掃描在第 10 頁頁尾）。要從 2017 yinshun.adb 抽每條注的原書頁位——**另開專注會話**。回信草稿 `D:\2026\fuyan\out\mail-draft-641.md`（待作者點頭）。
+
+## 2026-12-26，ys.adb，sha AEEF22FCFF64，31,424,493 bytes，lines 332,267
+
+厚觀法師 UID 636（12:37）裁定擺位＝「跟分段章節後面」（2017 版式），採用上午線（排程線-1226-巡查-1100）備妥的區末候選檔 `build/ys-zoneend2.adb` 上線：
+
+1. 建置鏈＝`build.ps1`（y2adb 原生區末，**跳過** notes-to-page.py）＋ `tools/heading-indent.py`（987 條縮排）＋ `tools/notes-wrap-2017.py`（只補 2017 原書分行、不搬位置，切 1,321 條）。注號「區.註」與注文內容不變，只動位置。
+2. 結構核對（`tools/_notepos_adb2.ts`）：注塊 10,706、緊跟頁標記後 545，與 12-19 上午參考版 `ys.adb.bak-dd5fb09c6924` 逐項相同；多行源切 1,321 條（更正 12-19 舊紀錄「2,466 全數切行」——真切成 3 行以上者僅 1,309）。
+3. 畫面驗證：上午線 25p416a（頁尾無注）／25p424a（區末注群）＝`build/cmp-zone-*.png`；本線（1300）加驗 34p18a（印度佛教思想史）、26p13a（華雨集（二））、31p219a（雜阿含經論會編（中））三冊區末注群（`build/shot-636-*.png`），全部親眼看過。
+4. 上線：`publish-adb.ts --files ys.adb`（29.97 MiB，低於 12-19 調整後的 31 MiB 分界，未動用 --allow-large）＋ `deploy.ts --site-only`；兩站遠端 sha 複查＝`aeef22fcff64…` 一致；線上 manifest（兩站與本機 byte-identical）＝線上 adb。附帶變化：29.97 MiB 跌破 make-adb-manifest 的 30 MiB 線，manifest 分類由 `large:true` 變回 `large:false／bulkUpdate:true`（正常更新面板；publish-adb 的 MAX_PUBLIC 12-19 已調 31 MiB，方向一致）。
+5. 前版備份：`build/ys.adb.bak-881E2CF57B5C.adb`（頁尾版 12-19（二））。
+6. 法師同信新增工作項（**排程線不得動，待作者點頭**）：2017 版的夾注小字用 `[...]` 標示（886 行／1,173 段，多為 `[卍]`），y2adb 管線把括號全數失落（本庫裸卍 191 個／156 行、`[下是法]` 等自成殘行；現況見 `build/shot-636-25p421a-wa.png`）。法師指示「一個一個下標記，改為小字」：資料端可由 2017 行對齊回補；呈現端 accelon26 目前無行內小字功能，要動 `ts/src/accelon26`。另 ＃616 對裕文列的三個呈現疑慮（注群離注號可達數頁、「這一頁的注」歸屬規則、與福嚴講義配對規則不同）一併待作者裁。
+
 ## 2026-12-19（二），ys.adb，sha 881E2CF57B5C，31,517,703 bytes，lines 341,707
 
 作者批示「都可以做」後，608 交辦的縮排與注文重排一次完成：

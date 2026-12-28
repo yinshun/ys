@@ -5,7 +5,7 @@ import { authorAdb } from '../adb-converter/ts/src/adbauthor';
 import { MAXLINELEN } from '../adb-converter/ts/src/index-builder';
 import { buildContainer } from '../adb-converter/ts/src/accelon26/adb-bytes';
 import { createEncoder } from '../adb-converter/ts/src/bz2';
-import { BUILD, DEPLOY, IMAGES, ROOT } from './paths';
+import { BUILD, DEPLOY, IMAGES, IMG_OVERRIDE, ROOT } from './paths';
 import { buildXrev } from './xrev';
 import { buildGlossaryFromBuild } from './glossary';
 
@@ -38,13 +38,19 @@ const imageNames = [...new Set(
 )].sort();
 const images: { name: string; bytes: Uint8Array }[] = [];
 const missing: string[] = [];
+let overridden = 0;
 for (const name of imageNames) {
-  const path = `${IMG_ROOT}/${name}`;
+  // 先查覆蓋目錄（裕文自己修的圖放這裡，見 paths.ts 的 IMG_OVERRIDE），
+  // 沒有才用 CBETA checkout 那份。資源名不變，所以正文 <圖 n> 不用改。
+  const over = join(IMG_OVERRIDE, name);
+  const path = existsSync(over) ? over : `${IMG_ROOT}/${name}`;
+  if (existsSync(over)) overridden++;
   if (!existsSync(path)) { missing.push(name); continue; }
   images.push({ name, bytes: readFileSync(path) });
 }
 const imageBytes = images.reduce((n, r) => n + r.bytes.length, 0);
 console.log(`圖 ${images.length} 張（${(imageBytes / 1048576).toFixed(2)} MiB）` +
+  (overridden ? `，覆蓋 ${overridden} 張` : '') +
   (missing.length ? `，缺 ${missing.length} 張：${missing.slice(0, 3).join('、')}…` : ''));
 
 const authorInput = {
