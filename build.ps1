@@ -76,5 +76,13 @@ if ($LASTEXITCODE -ne 0) { throw '品名升標題失敗（tools/pin-as-chapter.p
 python tools\mulu-indent.py build\ys-linked.txt
 if ($LASTEXITCODE -ne 0) { throw '序目縮排失敗（tools/mulu-indent.py）' }
 
+# 書內互跳聯結補頁尾字母（2026-12-30 裕文 672；作者裁「更新 ys、放」）：
+# 語料來源預燒的 `<聯 i="ys?<冊>p<頁>">` 少了頁 id 末尾的 a/b/c（實際頁 id 是 `35p636a`），
+# 閱讀器按整串對頁對不上→「找不到頁碼 35p636」跳不過去。依現存 `<頁 id>` 補回唯一字母，
+# 只改屬性值、不動行數與 <聯>/q/j 數量。只補「恰一個字母頁」者（實測 338 目標／404 條）；
+# 模糊(0)與該頁未進庫者(12，如 10p207、37p928)一律不碰、留人工。
+python tools\fix-ys-link-suffix.py build\ys-linked.txt
+if ($LASTEXITCODE -ne 0) { throw '聯結補字母失敗（tools/fix-ys-link-suffix.py）' }
+
 bun run pack.ts        # 打包 ys.adb（含 logo 與正文插圖；圖檔先查 images-override\，見 paths.ts）
 Write-Host 'ys.adb rebuilt'
